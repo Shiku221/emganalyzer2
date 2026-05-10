@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { findUserByEmail, seedDemoData } from '@/lib/db';
+import { getAuthApiFailureMessage } from '@/lib/auth-api-error-message';
 import { AuthResponse } from '@/lib/types';
 
 export const runtime = 'nodejs';
@@ -43,9 +44,7 @@ export async function POST(request: NextRequest) {
     } as AuthResponse);
   } catch (error) {
     console.error('Login error:', error);
-    return NextResponse.json(
-      { success: false, message: 'Login failed' } as AuthResponse,
-      { status: 500 }
-    );
+    const message = getAuthApiFailureMessage(error);
+    return NextResponse.json({ success: false, message } as AuthResponse, { status: 500 });
   }
 }

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { findUserByEmail, createUser } from '@/lib/db';
+import { getAuthApiFailureMessage } from '@/lib/auth-api-error-message';
 import { AuthResponse } from '@/lib/types';
 import { computeBmiKgM2 } from '@/lib/patient-bmi';
 
@@ -118,9 +119,7 @@ export async function POST(request: NextRequest) {
     } as AuthResponse);
   } catch (error) {
     console.error('Registration error:', error);
-    return NextResponse.json(
-      { success: false, message: 'Registration failed' } as AuthResponse,
-      { status: 500 }
-    );
+    const message = getAuthApiFailureMessage(error, 'Registration failed');
+    return NextResponse.json({ success: false, message } as AuthResponse, { status: 500 });
   }
 }
