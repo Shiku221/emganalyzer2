@@ -199,6 +199,23 @@ export async function getGlobalRecordingState() {
   };
 }
 
+/** Remove a session and its samples/comments. Clears active recording if it points at this session. Doctors only (caller must verify role). */
+export async function deleteSessionByIdForDoctor(sessionId: string, doctorId: string) {
+  const doctor = await prisma.user.findUnique({ where: { id: doctorId } });
+  if (!doctor || doctor.role !== 'doctor') {
+    return { ok: false as const, error: 'forbidden' as const };
+  }
+
+  const session = await prisma.eMGSession.findUnique({ where: { id: sessionId } });
+  if (!session) {
+    return { ok: false as const, error: 'not_found' as const };
+  }
+
+  await prisma.activeRecording.deleteMany({ where: { sessionId } });
+  await prisma.eMGSession.delete({ where: { id: sessionId } });
+  return { ok: true as const };
+}
+
 export async function getSessionById(sessionId: string) {
   const session = await prisma.eMGSession.findUnique({
     where: { id: sessionId },

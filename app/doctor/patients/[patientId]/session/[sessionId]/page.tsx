@@ -13,7 +13,7 @@ import { rawEmgToMv } from '@/lib/emg-calibration';
 import type { ChartDataPoint, EMGSession } from '@/lib/types';
 import { SensorCard } from '@/components/SensorCard';
 import { FatigueAnalysisButton } from '@/components/FatigueAnalysisButton';
-import { Activity, ArrowLeft, Clock, Download } from 'lucide-react';
+import { Activity, ArrowLeft, Clock, Download, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 function formatChartAxis(timestamp: number): string {
@@ -36,6 +36,7 @@ export default function DoctorSessionDetailPage() {
   const { user, isLoading: authLoading, isDoctor } = useAuth();
   const [session, setSession] = useState<EMGSession | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
 
   const load = useCallback(async () => {
     if (!sessionId) return;
@@ -94,6 +95,32 @@ export default function DoctorSessionDetailPage() {
       ? Math.round(rawEmgToMv(session.data[session.data.length - 1].emg) * 100) / 100
       : null;
 
+  const deleteSession = async () => {
+    if (!sessionId || !user?.id || deleteBusy) return;
+    if (
+      !window.confirm(
+        'Delete this session permanently? All samples, comments, and exports for this recording will be removed.'
+      )
+    ) {
+      return;
+    }
+    setDeleteBusy(true);
+    try {
+      const res = await fetch(
+        `/api/sessions?sessionId=${encodeURIComponent(sessionId)}&doctorId=${encodeURIComponent(user.id)}`,
+        { method: 'DELETE' }
+      );
+      const data = await res.json();
+      if (!data.success) {
+        window.alert(typeof data.message === 'string' ? data.message : 'Could not delete session.');
+        return;
+      }
+      router.push(`/doctor/patients/${session?.patientId ?? patientId}`);
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
+
   const downloadCsv = async () => {
     if (!sessionId) return;
     const response = await fetch(`/api/csv?sessionId=${encodeURIComponent(sessionId)}`);
@@ -150,13 +177,23 @@ export default function DoctorSessionDetailPage() {
       <Header />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <button
-            type="button"
-            onClick={() => router.push(`/doctor/patients/${session.patientId}`)}
-            className="btn-icon text-sm inline-flex gap-2"
-          >
-            <ArrowLeft className="w-4 h-4" /> Sessions
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => router.push(`/doctor/patients/${session.patientId}`)}
+              className="btn-icon text-sm inline-flex gap-2"
+            >
+              <ArrowLeft className="w-4 h-4" /> Sessions
+            </button>
+            <button
+              type="button"
+              disabled={deleteBusy}
+              onClick={deleteSession}
+              className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-red-500/40 text-sm text-red-600 dark:text-red-400 hover:bg-red-500/10 disabled:opacity-50"
+            >
+              <Trash2 className="w-4 h-4" /> {deleteBusy ? 'Deleting…' : 'Delete session'}
+            </button>
+          </div>
           <div className="text-right text-xs text-slate-500">
             <p>
               Started:{' '}

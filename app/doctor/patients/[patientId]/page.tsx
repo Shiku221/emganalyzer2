@@ -6,7 +6,7 @@ import { useAuth } from '@/lib/auth-context';
 import { Header } from '@/components/Header';
 import { useEffect, useState, useCallback } from 'react';
 import { FatigueAnalysisButton } from '@/components/FatigueAnalysisButton';
-import { ArrowLeft, History, ChevronRight } from 'lucide-react';
+import { ArrowLeft, History, ChevronRight, Trash2 } from 'lucide-react';
 
 interface SessionListItem {
   id: string;
@@ -41,6 +41,7 @@ export default function DoctorPatientSessionsPage() {
   const [patient, setPatient] = useState<PatientRow | null>(null);
   const [sessions, setSessions] = useState<SessionListItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const fetchData = useCallback(async () => {
     if (!patientId) return;
@@ -91,6 +92,32 @@ export default function DoctorPatientSessionsPage() {
   const durationSec = (s: SessionListItem) => {
     const end = s.endTime ?? (s.isActive ? Date.now() : s.startTime);
     return Math.max(0, Math.floor((end - s.startTime) / 1000));
+  };
+
+  const deleteSession = async (s: SessionListItem) => {
+    if (!user?.id || deletingId) return;
+    if (
+      !window.confirm(
+        `Delete this session (${formatRange(s)})? All samples and comments will be permanently removed.`
+      )
+    ) {
+      return;
+    }
+    setDeletingId(s.id);
+    try {
+      const res = await fetch(
+        `/api/sessions?sessionId=${encodeURIComponent(s.id)}&doctorId=${encodeURIComponent(user.id)}`,
+        { method: 'DELETE' }
+      );
+      const data = await res.json();
+      if (!data.success) {
+        window.alert(typeof data.message === 'string' ? data.message : 'Could not delete session.');
+        return;
+      }
+      await fetchData();
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   if (authLoading || !user || !isDoctor) {
@@ -178,7 +205,19 @@ export default function DoctorPatientSessionsPage() {
                         View <ChevronRight className="w-4 h-4" />
                       </span>
                     </Link>
-                    <FatigueAnalysisButton sessionId={s.id} doctorId={user.id} variant="list" />
+                    <div className="flex flex-wrap items-center gap-2 px-2 pb-2 sm:px-3 sm:pb-0 sm:py-1">
+                      <FatigueAnalysisButton sessionId={s.id} doctorId={user.id} variant="list" />
+                      <button
+                        type="button"
+                        disabled={deletingId === s.id}
+                        onClick={() => deleteSession(s)}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-red-500/40 text-sm text-red-600 dark:text-red-400 hover:bg-red-500/10 disabled:opacity-50"
+                        aria-label="Delete session"
+                      >
+                        <Trash2 className="w-4 h-4 shrink-0" />
+                        {deletingId === s.id ? 'Deleting…' : 'Delete'}
+                      </button>
+                    </div>
                   </div>
                 </div>
               </li>

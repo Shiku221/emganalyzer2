@@ -7,6 +7,7 @@ import {
   getAllSessions,
   getPatientSessions,
   getSessionById,
+  deleteSessionByIdForDoctor,
 } from '@/lib/db';
 import prisma from '@/lib/prisma';
 
@@ -46,5 +47,33 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error('Error fetching sessions:', error);
     return NextResponse.json({ success: false, message: 'Failed to fetch sessions' }, { status: 500 });
+  }
+}
+
+/** DELETE /api/sessions?sessionId=&doctorId= — doctor only; removes session, samples, comments */
+export async function DELETE(request: NextRequest) {
+  try {
+    const sessionId = request.nextUrl.searchParams.get('sessionId');
+    const doctorId = request.nextUrl.searchParams.get('doctorId');
+
+    if (!sessionId || !doctorId) {
+      return NextResponse.json(
+        { success: false, message: 'sessionId and doctorId are required' },
+        { status: 400 }
+      );
+    }
+
+    const result = await deleteSessionByIdForDoctor(sessionId, doctorId);
+    if (result.error === 'forbidden') {
+      return NextResponse.json({ success: false, message: 'Forbidden' }, { status: 403 });
+    }
+    if (result.error === 'not_found') {
+      return NextResponse.json({ success: false, message: 'Session not found' }, { status: 404 });
+    }
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error('Error deleting session:', error);
+    return NextResponse.json({ success: false, message: 'Failed to delete session' }, { status: 500 });
   }
 }
