@@ -64,6 +64,11 @@ function treePredictProba(tree: ExportedTree, x: [number, number, number]): numb
 }
 
 export function runFatigueModel(features: [number, number, number]): FatigueOnnxResult {
+  for (const v of features) {
+    if (typeof v !== 'number' || !Number.isFinite(v)) {
+      throw new Error('Invalid feature value for fatigue model (non-finite)');
+    }
+  }
   const forest = loadForest();
   if (forest.version !== 1) {
     throw new Error('Unsupported fatigue_rf.json version');

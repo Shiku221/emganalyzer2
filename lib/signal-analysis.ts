@@ -4,24 +4,41 @@
 
 import { SensorData, RMSData, FFTData } from './types';
 import { rawEmgToMv, rawEmgToAcMv } from '@/lib/emg-calibration';
+import { DISPLAY_SAMPLE_RATE_HZ } from '@/lib/constants';
 
 /**
  * Infer average sample rate (Hz) from consecutive sample timestamps (server wall-clock).
+ * When many samples share the same millisecond (batched POST), inference is unreliable — use nominal EMG rate.
  */
 export function inferSampleRateHz(data: SensorData[]): number {
-  if (data.length < 2) return 2;
+  if (data.length < 2) return DISPLAY_SAMPLE_RATE_HZ;
   let sum = 0;
   let n = 0;
+  let sameTimestampPairs = 0;
   for (let i = 1; i < data.length; i++) {
+    if (data[i].timestamp === data[i - 1].timestamp) {
+      sameTimestampPairs++;
+    }
     const dt = (data[i].timestamp - data[i - 1].timestamp) / 1000;
     if (dt > 0.001 && dt < 10) {
       sum += dt;
       n++;
     }
   }
-  if (n === 0) return 2;
-  const hz = sum / n > 0 ? 1 / (sum / n) : 2;
-  return Math.round(hz * 100) / 100;
+  const totalPairs = data.length - 1;
+  if (
+    sameTimestampPairs > totalPairs * 0.35 ||
+    n < Math.max(3, Math.min(32, Math.ceil(totalPairs * 0.05)))
+  ) {
+    return DISPLAY_SAMPLE_RATE_HZ;
+  }
+  const meanDt = sum / n;
+  const hz = meanDt > 0 ? 1 / meanDt : DISPLAY_SAMPLE_RATE_HZ;
+  const rounded = Math.round(hz * 100) / 100;
+  if (!Number.isFinite(rounded) || rounded < 2 || rounded > 480) {
+    return DISPLAY_SAMPLE_RATE_HZ;
+  }
+  return rounded;
 }
 
 /**
@@ -52,7 +69,7 @@ export function calculateRMS(data: SensorData[], windowSize: number = 50): RMSDa
 /**
  * DFT on AC signal in mV: x'_t = (x_t − 2048)·(V_ref / 4095), then same DFT bins as counts would give, scaled linearly → magnitudes are in millivolt-like units (/N normalization).
  */
-export function calculateFFT(data: SensorData[], sampleRate: number = 2): FFTData {
+export function calculateFFT(data: SensorData[], sampleRate: number = DISPLAY_SAMPLE_RATE_HZ): FFTData {
   if (data.length < 4) {
     return {
       frequencies: [],
@@ -68,6 +85,7 @@ export function calculateFFT(data: SensorData[], sampleRate: number = 2): FFTDat
   const magnitudes: number[] = [];
 
   const numBins = Math.floor(n / 2);
+  const magRaw: number[] = [];
   for (let k = 0; k < numBins; k++) {
     let real = 0;
     let imag = 0;
@@ -81,16 +99,17 @@ export function calculateFFT(data: SensorData[], sampleRate: number = 2): FFTDat
     const magnitude = Math.sqrt(real * real + imag * imag) / n;
     const frequency = (k * sampleRate) / n;
 
+    magRaw.push(magnitude);
     frequencies.push(Math.round(frequency * 100) / 100);
     magnitudes.push(Math.round(magnitude * 100) / 100);
   }
 
   let maxMagnitude = 0;
   let dominantFrequency = 0;
-  for (let i = 1; i < magnitudes.length; i++) {
-    if (magnitudes[i] > maxMagnitude) {
-      maxMagnitude = magnitudes[i];
-      dominantFrequency = frequencies[i];
+  for (let i = 1; i < magRaw.length; i++) {
+    if (magRaw[i] > maxMagnitude) {
+      maxMagnitude = magRaw[i];
+      dominantFrequency = (i * sampleRate) / n;
     }
   }
 

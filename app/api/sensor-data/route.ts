@@ -4,6 +4,7 @@
 // ============================================
 
 import { NextRequest, NextResponse } from 'next/server';
+import { DISPLAY_SAMPLE_RATE_HZ } from '@/lib/constants';
 import { ApiResponse } from '@/lib/types';
 import {
   pushLiveSample,
@@ -22,7 +23,10 @@ export async function POST(request: NextRequest) {
 
     // Support batch mode: array of samples or single sample
     const samples = Array.isArray(data) ? data : [data];
-    const serverNow = Date.now();
+    const batchEpoch = Date.now();
+    /** ESP32 often POSTs many readings as one array; assign a uniform grid so FFT / sample-rate inference match real spacing (~DISPLAY_SAMPLE_RATE_HZ). */
+    const spacingMs = 1000 / DISPLAY_SAMPLE_RATE_HZ;
+    let idx = 0;
 
     // Collect valid samples for live display and recording
     const validSamples: { emg: number; timestampMs: number }[] = [];
@@ -32,12 +36,14 @@ export async function POST(request: NextRequest) {
         continue;
       }
       const emgValue = sample.emg;
+      const ts = batchEpoch + Math.round(idx * spacingMs);
+      idx += 1;
 
       // Push to live ring buffer (synchronous, instant)
-      pushLiveSample({ emg: emgValue, timestamp: serverNow });
+      pushLiveSample({ emg: emgValue, timestamp: ts });
 
       // Collect for batch recording
-      validSamples.push({ emg: emgValue, timestampMs: serverNow });
+      validSamples.push({ emg: emgValue, timestampMs: ts });
     }
 
     // Single batch enqueue for recording (efficient)

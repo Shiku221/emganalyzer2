@@ -100,6 +100,12 @@ export function FatigueAnalysisButton({ sessionId, doctorId, variant = 'detail' 
             <p className="text-xs text-slate-600 dark:text-slate-400 mt-2">
               {formatProbabilities(result.probabilities)}
             </p>
+            {result.features && (
+              <p className="text-xs text-slate-500 dark:text-slate-500 mt-2 font-mono break-all">
+                Inputs — RMS {result.features.rmsMv} mV, dom. freq {result.features.dominantFreqHz} Hz, σ{' '}
+                {result.features.stdMv} mV
+              </p>
+            )}
           </div>
         </div>
       </>
