@@ -6,9 +6,7 @@ import { defineConfig } from "prisma/config";
 // `prisma generate` does not connect to the DB; CI/Vercel installs often run before env vars exist.
 // Runtime still requires a real DATABASE_URL (set it in Vercel → Environment Variables).
 const databaseUrl =
-  process.env.DATABASE_URL?.trim() ||
-  process.env.POSTGRES_URL?.trim() ||
-  process.env.PRISMA_DATABASE_URL?.trim() ||
+  process.env.DATABASE_URL ??
   "postgresql://postgres:postgres@127.0.0.1:5432/postgres?schema=public";
 
 export default defineConfig({

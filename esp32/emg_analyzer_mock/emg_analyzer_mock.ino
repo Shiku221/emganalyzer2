@@ -32,7 +32,7 @@ const char* WIFI_PASSWORD = "25388206"; // <-- Change this!
 // Server URL - Change to your computer's IP when testing locally
 // Example: "http://192.168.1.100:3000/api/sensor-data"
 // For Vercel deployment: "https://your-app.vercel.app/api/sensor-data"
-const char* SERVER_URL = "https://emganalyzer.vercel.app/api/sensor-data"; // <-- Change this!
+const char* SERVER_URL = "https://emganalyzer2.vercel.app/api/sensor-data"; // <-- Change this!
 
 // How often to send data (in milliseconds)
 const int SEND_INTERVAL = 500;  // 500ms = 2 times per second

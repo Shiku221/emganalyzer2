@@ -30,7 +30,7 @@
 const char* WIFI_SSID     = "FZH_N_202";
 const char* WIFI_PASSWORD = "25388206";
 
-const char* SERVER_URL = "https://emganalyzer.vercel.app/api/sensor-data";
+const char* SERVER_URL = "https://emganalyzer2.vercel.app/api/sensor-data";
 
 const int SEND_INTERVAL_MS = 500;  // Send batch every 500ms
 const int MAX_BATCH_SIZE   = 100;  // Max samples per batch

@@ -6,22 +6,23 @@
 // - findFirst() + INSERT per sample during recording
 // - Exhausting DB connections and serverless concurrency
 //
+// Recording samples are written with createMany inside the same /api/sensor-data
+// request that receives them. In-memory batching across requests does not work on
+// serverless because POST handlers may run on different instances than Stop.
+//
 // Caveat: the live ring is per Node instance (lambda). Under heavy scale,
-// different GET/POST invocations may briefly disagree until warm. Recording
-// batches use DB-backed activeRecording to re-resolve session id occasionally.
+// different GET/POST invocations may briefly disagree until warm.
 // ============================================
 
 import type { SensorData } from '@/lib/types';
 import prisma from '@/lib/prisma';
 
 const MAX_LIVE = 500;
-const RECORD_BATCH_SIZE = 48;
 const SESSION_LOOKUP_COOLDOWN_MS = 3000;
 
 type G = typeof globalThis & {
   __emgLiveRing?: SensorData[];
   __emgRecordSessionId?: string | null;
-  __emgRecordBatch?: { sessionId: string; emg: number; timestamp: Date }[];
   __emgSessionLookupAt?: number;
 };
 
@@ -30,11 +31,6 @@ const g = globalThis as G;
 function liveRing(): SensorData[] {
   if (!g.__emgLiveRing) g.__emgLiveRing = [];
   return g.__emgLiveRing;
-}
-
-function recordBatch(): { sessionId: string; emg: number; timestamp: Date }[] {
-  if (!g.__emgRecordBatch) g.__emgRecordBatch = [];
-  return g.__emgRecordBatch;
 }
 
 export function pushLiveSample(sample: SensorData): void {
@@ -77,58 +73,30 @@ async function resolveRecordingSessionId(): Promise<string | null> {
   return null;
 }
 
-// Mutex to prevent concurrent flush operations
-let flushInProgress = false;
-
-/** Queue sample for persisted session; batched INSERT to reduce DB load. */
+/** Queue sample for persisted session; INSERT in this request (serverless-safe). */
 export async function enqueueRecordingSample(emg: number, timestampMs: number): Promise<void> {
-  const sessionId = await resolveRecordingSessionId();
-  if (!sessionId) return;
-
-  const batch = recordBatch();
-  batch.push({ sessionId, emg, timestamp: new Date(timestampMs) });
-
-  // Only trigger flush if not already flushing and batch is full
-  if (batch.length >= RECORD_BATCH_SIZE && !flushInProgress) {
-    await flushRecordingBatch(false);
-  }
+  await enqueueBatchRecordingSamples([{ emg, timestampMs }]);
 }
 
-/** Enqueue multiple samples at once (more efficient for batched ESP32 data). */
+/** Enqueue multiple samples at once (batched ESP32 POST); persists immediately. */
 export async function enqueueBatchRecordingSamples(
   samples: { emg: number; timestampMs: number }[]
 ): Promise<void> {
+  if (samples.length === 0) return;
   const sessionId = await resolveRecordingSessionId();
   if (!sessionId) return;
 
-  const batch = recordBatch();
-  for (const s of samples) {
-    batch.push({ sessionId, emg: s.emg, timestamp: new Date(s.timestampMs) });
-  }
-
-  // Flush if we have enough samples
-  if (batch.length >= RECORD_BATCH_SIZE && !flushInProgress) {
-    await flushRecordingBatch(false);
-  }
+  await prisma.sensorData.createMany({
+    data: samples.map((s) => ({
+      sessionId,
+      emg: s.emg,
+      timestamp: new Date(s.timestampMs),
+    })),
+    skipDuplicates: true,
+  });
 }
 
-/** Flush queued recording rows to Postgres (call on Stop recording). */
-export async function flushRecordingBatch(force: boolean): Promise<void> {
-  const batch = recordBatch();
-  if (batch.length === 0) return;
-  if (!force && batch.length < RECORD_BATCH_SIZE) return;
-  if (flushInProgress && !force) return; // Skip if already flushing (unless forced)
-
-  flushInProgress = true;
-  try {
-    const chunk = batch.splice(0, batch.length);
-    if (chunk.length === 0) return;
-
-    await prisma.sensorData.createMany({
-      data: chunk,
-      skipDuplicates: true, // Prevent errors from duplicate inserts
-    });
-  } finally {
-    flushInProgress = false;
-  }
+/** Legacy hook after Stop; recording rows are already persisted per ingest request. */
+export async function flushRecordingBatch(_force: boolean): Promise<void> {
+  /* no-op */
 }

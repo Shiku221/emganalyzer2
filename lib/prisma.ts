@@ -1,5 +1,7 @@
-import './load-database-url';
+import { ensureDatabaseUrl } from './ensure-database-url';
 import { PrismaClient } from '@prisma/client';
+
+ensureDatabaseUrl();
 
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;

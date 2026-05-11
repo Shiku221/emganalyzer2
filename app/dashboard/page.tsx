@@ -58,6 +58,7 @@ export default function DashboardPage() {
   const [recordingStartedAt, setRecordingStartedAt] = useState<number | null>(null);
   const [recordingBusy, setRecordingBusy] = useState(false);
   const [lastCompletedSessionId, setLastCompletedSessionId] = useState<string | null>(null);
+  const [csvDownloadError, setCsvDownloadError] = useState<string | null>(null);
   const [elapsedSec, setElapsedSec] = useState(0);
   const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [patientProfile, setPatientProfile] = useState<PatientDashboardProfile | null>(null);
@@ -210,8 +211,17 @@ export default function DashboardPage() {
 
   const handleDownloadCsv = async () => {
     if (!lastCompletedSessionId) return;
+    setCsvDownloadError(null);
     const response = await fetch(`/api/csv?sessionId=${encodeURIComponent(lastCompletedSessionId)}`);
-    if (!response.ok) return;
+    if (!response.ok) {
+      const errJson = await response.json().catch(() => null);
+      const msg =
+        typeof errJson?.message === 'string'
+          ? errJson.message
+          : 'Could not download CSV. The session may have no saved samples yet.';
+      setCsvDownloadError(msg);
+      return;
+    }
     const blob = await response.blob();
     const cd = response.headers.get('Content-Disposition');
     const fallback = `emg_${lastCompletedSessionId}.csv`;
@@ -417,18 +427,23 @@ export default function DashboardPage() {
         </div>
 
         {lastCompletedSessionId && (
-          <div className="mb-6 flex flex-wrap gap-3 items-center">
-            <button
-              type="button"
-              onClick={handleDownloadCsv}
-              className="btn-icon flex items-center gap-2 text-sm text-green-600 dark:text-green-400 border border-green-500/40 rounded-lg px-3 py-2"
-            >
-              <Download className="w-4 h-4" /> Download last session CSV
-            </button>
-            <span className="text-xs text-slate-500">
-              CSV columns: patient name, age, gender, height (m), weight (kg), BMI, then timestamp,
-              emg_mv, window AC RMS (mV), FFT peak magnitude.
-            </span>
+          <div className="mb-6 flex flex-col gap-2">
+            <div className="flex flex-wrap gap-3 items-center">
+              <button
+                type="button"
+                onClick={handleDownloadCsv}
+                className="btn-icon flex items-center gap-2 text-sm text-green-600 dark:text-green-400 border border-green-500/40 rounded-lg px-3 py-2"
+              >
+                <Download className="w-4 h-4" /> Download last session CSV
+              </button>
+              <span className="text-xs text-slate-500">
+                CSV columns: patient name, age, gender, height (m), weight (kg), BMI, then timestamp,
+                emg_mv, window AC RMS (mV), FFT peak magnitude.
+              </span>
+            </div>
+            {csvDownloadError && (
+              <p className="text-sm text-amber-600 dark:text-amber-400">{csvDownloadError}</p>
+            )}
           </div>
         )}
 
